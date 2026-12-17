@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team Hover: Components</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<p><a href="index.html">Overview</a> | <a href="components.html">Components</a> | <a href="demo.html">Final demo</a></p>
+
+<h1>Components</h1>
+
+<h2>Potentiometer angle sensor</h2>
+
+<p>A potentiometer at the pivot measures the arm's angle. The Pico reads it on pin GP26 as a number from 0 to 65535. We recorded the reading with the arm at 0 and at 90 degrees, and convert between the two. To test it, we held the arm at -60, 0, and 60 degrees and checked the angle printed in Thonny.</p>
+
+<img src="media/pot-mount.jpg" alt="The stand clamped under a lab bench with the arm hanging free." width="300">
+<img src="media/pot-wire-signal.jpg" alt="A jumper from the potentiometer's center pin to GP26." width="300">
+
+<h2>Transistor switch</h2>
+
+<p>The motor needs more current than a Pico pin can supply, so a transistor switches it on and off for the Pico. We tested the transistor on an LED first: the LED blinks once a second, driven only through the transistor.</p>
+
+<img src="media/transistor-step3-led.jpg" alt="The transistor test circuit, with the LED between the emitter and the negative rail." width="400">
+
+</body>
+</html>
