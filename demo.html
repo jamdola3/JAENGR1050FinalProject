@@ -3,20 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Team Hover: Final demo</title>
+  <title>Tilt Control: Final demo</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<p><a href="index.html">Overview</a> | <a href="components.html">Components</a> | <a href="demo.html">Final demo</a></p>
+<nav><div class="in"><a class="brand" href="index.html">Tilt Control</a> <a href="index.html">Overview</a> <a href="components.html">Components</a> <a href="demo.html" aria-current="page">Final demo</a></div></nav>
+
+<main>
 
 <h1>Final demo</h1>
 
-<p>When the program starts, the Pico reads the arm's angle about 20 times a second and sets the fan's power in proportion to how far the arm is from 45 degrees. Success looks like the arm rising on its own and staying near 45 degrees with nobody touching it.</p>
+<h2>What the device does</h2>
+<p>When the program starts, the Pico measures the ball's distance about 20 times a second, compares it with the target, and tilts the beam through the servo and pushrod to roll the ball back toward the target. Success looks like this:</p>
+<ul>
+  <li>the ball rolls to the target and stops there with nobody touching it;</li>
+  <li>when someone pokes the ball, the beam tilts to catch it and brings it back;</li>
+  <li>when the target changes, the ball moves to the new spot without flying off the end.</li>
+</ul>
 
-<!-- To add a video, upload the .mp4 to the media folder and put its name in src.
-     Or upload it to YouTube as Unlisted, click Share, then Embed, and paste that code here instead. -->
-<video src="media/final-demo.mp4" controls width="560"></video>
+<h2>Step 1: the real sensor and servo working together</h2>
+<p>On the breadboard, the Pico reads the RCWL-1601 and drives the SG92R in a loop: move the golf ball and the servo arm follows. This is the same sense → compute → act chain as the final controller, running on the real parts.</p>
+<video src="media/servo-follow-test.mp4" controls muted playsinline width="700" poster="media/servo-follow-poster.jpg"></video>
 
+<h2>Step 2: the controller running on a simulation of our rig</h2>
+<p>The physical rig wasn't assembled in time, so this demo runs our controller on the simulation from the <a href="components.html">components page</a>, using the optimized gains (Kp 2.78, Ki 0, Kd 1.59). The animation is drawn from the simulated data; the plot underneath is the ball's distance from the sensor.</p>
+<video src="media/demo_sim.mp4" controls width="700" poster="media/cad_assembly.jpg"></video>
+<p>In the 24-second run, the ball starts 8&nbsp;cm off target and settles, gets poked and recovers, follows the target to 12&nbsp;cm and then to 25&nbsp;cm, and recovers from a second poke in the other direction.</p>
+
+<h2>How far we got</h2>
+<table>
+  <tr><th>Stage</th><th>Status</th></tr>
+  <tr><td>Parts chosen and ordered (sensor, servo, 5&nbsp;V supply, adapter: about $20)</td><td class="done">Done</td></tr>
+  <tr><td>Wiring designed, with separate servo power</td><td class="done">Done</td></tr>
+  <tr><td>Sensor and servo wired and tested on the breadboard; servo follows the ball</td><td class="done">Done</td></tr>
+  <tr><td>Full rig designed in CAD; collisions and ball clearance checked</td><td class="done">Done</td></tr>
+  <tr><td>Physics simulation, checked against a hand calculation</td><td class="done">Done</td></tr>
+  <tr><td>PID controller written for the Pico and run in simulation</td><td class="done">Done</td></tr>
+  <tr><td>Gains tuned by optimization (overshoot 31%&nbsp;→&nbsp;9%, settling 3.5&nbsp;s&nbsp;→&nbsp;1.8&nbsp;s)</td><td class="done">Done</td></tr>
+  <tr><td>Print the 7 parts, assemble, run the controller on hardware</td><td class="todo">Not done before the deadline</td></tr>
+</table>
+<p>To finish the hardware: print the parts (about 8–10 hours), assemble, set <code>LEVEL</code> with <code>servo_test.py</code>, measure the real sensor noise and re-run the optimizer with it, then load <code>ball_beam_pico.py</code>, which already contains the optimized gains.</p>
+
+<h2>Code</h2>
+<ul>
+  <li><a href="code/ball_beam_pico.py">ball_beam_pico.py</a>: the controller that runs on the Pico (MicroPython)</li>
+  <li><a href="code/ballbeam_sim.py">ballbeam_sim.py</a>: simulation, PID comparison, Nelder-Mead tuning, plots and the demo video</li>
+  <li><a href="code/ballbeam_cad.py">ballbeam_cad.py</a>: parametric CAD for all printed parts (CadQuery)</li>
+  <li><a href="code/sensor_test.py">sensor_test.py</a>, <a href="code/servo_test.py">servo_test.py</a> and <a href="code/follow_hand.py">follow_hand.py</a>: component bench tests on the real hardware</li>
+</ul>
+
+<h2>AI use</h2>
+<p>We used Claude (Anthropic) to help choose parts, design the CAD model, write the simulation and controller code, and draft the text of this website. Every plot, number and video on this site was produced by running the code linked above.</p>
+
+</main>
 </body>
 </html>

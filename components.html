@@ -3,27 +3,133 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Team Hover: Components</title>
+  <title>Tilt Control: Components</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<p><a href="index.html">Overview</a> | <a href="components.html">Components</a> | <a href="demo.html">Final demo</a></p>
+<nav><div class="in"><a class="brand" href="index.html">Tilt Control</a> <a href="index.html">Overview</a> <a href="components.html" aria-current="page">Components</a> <a href="demo.html">Final demo</a></div></nav>
+
+<main>
 
 <h1>Components</h1>
+<p>The project has three hardware components (sensor, servo, mechanical frame) and three software components (physics model, PID controller, gain optimizer). All code is in this site's <code>code</code> folder and linked below.</p>
 
-<h2>Potentiometer angle sensor</h2>
+<figure>
+  <img src="media/wiring_diagram.png" alt="Wiring diagram: the Pico powers the sensor from 3V3 and reads it on GP3 and GP2; the servo signal is on GP15 and its power comes from a separate 5 V wall supply, with the supply ground joined to the Pico ground.">
+  <figcaption>How everything connects. The servo gets its own 5&nbsp;V supply so its current spikes can't reset the Pico; the supply's ground is shared with the Pico so the servo can read the signal.</figcaption>
+</figure>
+<figure>
+  <img src="media/breadboard-wiring.jpg" alt="Photo of the real setup: a Raspberry Pi Pico W on a breadboard kit with jumper wires running to the ultrasonic sensor and the servo.">
+  <figcaption>The real wiring on the bench: Pico W on the breadboard kit, jumpers to the RCWL-1601 sensor and the SG92R servo.</figcaption>
+</figure>
 
-<p>A potentiometer at the pivot measures the arm's angle. The Pico reads it on pin GP26 as a number from 0 to 65535. We recorded the reading with the arm at 0 and at 90 degrees, and convert between the two. To test it, we held the arm at -60, 0, and 60 degrees and checked the angle printed in Thonny.</p>
+<!-- ======================================================= -->
+<h2>1. RCWL-1601 ultrasonic distance sensor</h2>
+<p>The sensor sends a 40&nbsp;kHz ping and times the echo off the ball. The Pico triggers it on GP3, times the echo pulse on GP2 with <code>time_pulse_us</code>, and converts to centimeters with the speed of sound: distance = time × 0.0343 / 2. We chose the RCWL-1601 over the common HC-SR04 because it runs on 3.3&nbsp;V logic, so it connects straight to the Pico without a voltage divider. It reads about every 50&nbsp;ms.</p>
+<p><b>Hardware test:</b> we mounted the sensor on a box at table height, laid a ruler in front of it, and rolled a golf ball (a stand-in for the 40&nbsp;mm ping-pong ball) toward and away from it while <a href="code/sensor_test.py">sensor_test.py</a> ran on the Pico. The script triggers a ping, times the echo, and prints the distance five times a second:</p>
+<pre><code>def distance_cm():
+    TRIG.low(); time.sleep_us(2)
+    TRIG.high(); time.sleep_us(10); TRIG.low()
+    t = time_pulse_us(ECHO, 1, 30000)       # echo time in microseconds
+    return None if t &lt; 0 else t * 0.0343 / 2   # speed of sound, there and back</code></pre>
+<figure>
+  <video src="media/sensor-test.mp4" controls muted playsinline width="700" poster="media/sensor-test-poster.jpg"></video>
+  <figcaption>Bench test on the real hardware: the golf ball rolls along the ruler in front of the RCWL-1601 while the Pico takes readings.</figcaption>
+</figure>
+<p>A real ultrasonic sensor is noisy and occasionally misses an echo, so the simulation models both. The controller smooths readings with the same low-pass filter used on the Pico (ALPHA = 0.5):</p>
+<figure>
+  <img src="media/sim_sensor.png" alt="Plot of simulated raw sensor readings scattered about plus or minus 3 mm around the true distance, with a smoother filtered line following the true value.">
+  <figcaption>Sensor model with the ball held still: raw readings (gray dots) scatter by about ±3&nbsp;mm; the filter (orange) keeps the controller from reacting to that noise.</figcaption>
+</figure>
 
-<img src="media/pot-mount.jpg" alt="The stand clamped under a lab bench with the arm hanging free." width="300">
-<img src="media/pot-wire-signal.jpg" alt="A jumper from the potentiometer's center pin to GP26." width="300">
+<!-- ======================================================= -->
+<h2>2. SG92R micro servo and 5 V supply</h2>
+<p>The servo tilts the beam. The Pico sends it a 50&nbsp;Hz pulse on GP15; the pulse width (0.5–2.5&nbsp;ms) sets the angle. A lab supervisor pointed out that a servo under constant load can draw more current than the Pico can supply, so the servo is powered from a separate 5&nbsp;V 2&nbsp;A wall supply through a DC-jack-to-screw-terminal adapter, with grounds tied together.</p>
+<figure>
+  <img src="media/servo-sg92r.jpg" alt="Photo of the TowerPro SG92R micro servo held in a hand, with its arm attached and its three-wire cable running to the breadboard.">
+  <figcaption>The SG92R micro servo used in the project.</figcaption>
+</figure>
+<p><b>Hardware test (sensor and servo together):</b> <a href="code/follow_hand.py">follow_hand.py</a> connects the two components in a simple loop: it reads the distance, smooths it with the same filter as the controller, and maps 5&nbsp;cm → 45° and 30&nbsp;cm → 135° on the servo. This is the same sense → compute → act chain the ball-and-beam controller uses.</p>
+<pre><code>ang = ANG_NEAR + (filt - NEAR) / (FAR - NEAR) * (ANG_FAR - ANG_NEAR)
+set_angle(ang)    # 50 Hz PWM, 0.5-2.5 ms pulse on GP15</code></pre>
+<figure>
+  <video src="media/servo-follow-test.mp4" controls muted playsinline width="700" poster="media/servo-follow-poster.jpg"></video>
+  <figcaption>Bench test on the real hardware: as the golf ball moves in front of the sensor, the servo arm turns to follow it.</figcaption>
+</figure>
+<p>A separate script, <a href="code/servo_test.py">servo_test.py</a>, sweeps the servo center → 45° → center → 135° → center; the angle where the beam sits level becomes <code>LEVEL</code> in the controller.</p>
 
-<h2>Transistor switch</h2>
+<!-- ======================================================= -->
+<h2>3. Mechanical frame (CAD)</h2>
+<p>We designed every printed part in a parametric CadQuery script (<a href="code/ballbeam_cad.py">ballbeam_cad.py</a>) around the datasheet sizes of our servo and sensor and a 40&nbsp;mm ball. Key design decisions:</p>
+<ul>
+  <li><b>Two dowel rails instead of a U-channel</b>, so there are no side walls for the ultrasound to bounce off.</li>
+  <li><b>Clamps sit under the rails</b> with sloped ends, so the ball rolls over them and echoes are deflected downward instead of back to the sensor.</li>
+  <li><b>Center pivot on an M4 bolt</b>, so the servo only fights the ball's weight, not the beam's.</li>
+  <li><b>Pushrod 80&nbsp;mm from the pivot</b>: about 6° of servo per 1° of beam, for finer control and less servo torque.</li>
+</ul>
+<figure>
+  <img src="media/cad_pivot_drive.jpg" alt="Close-up CAD render of the pivot carriage on the tower, the link clamp under the rails, the pushrod and the servo bracket.">
+  <figcaption>Pivot and drive: the servo horn pushes the pushrod, which tilts the beam about the M4 axle.</figcaption>
+</figure>
+<figure>
+  <img src="media/cad_sensor_end.jpg" alt="CAD render of the sensor end: the two cylindrical transducers of the ultrasonic sensor poking through a blue plate above a block that holds the rail ends.">
+  <figcaption>Sensor end: the two transducers sit exactly at the ball's center height. A stop keeps the ball at least 26&nbsp;mm away, outside the sensor's ~20&nbsp;mm blind zone.</figcaption>
+</figure>
+<p>A checking script confirmed no parts collide anywhere in a ±10° tilt range and that the ball clears both clamps along the full beam. Solving the four-bar linkage from the CAD geometry gives the servo-to-beam relationship the controller works through:</p>
+<figure>
+  <img src="media/sim_kinematics.png" alt="Plot of beam angle against servo horn angle: an S-shaped curve through zero, about 8 degrees of beam at plus or minus 55 degrees of servo.">
+  <figcaption>Beam angle vs servo angle, solved from the linkage geometry. The usable range is ±8° of beam.</figcaption>
+</figure>
+<figure>
+  <img src="media/cad_exploded_parts.jpg" alt="Exploded CAD view of all seven printed parts with the servo and sensor.">
+  <figcaption>All 7 printed parts. STL and STEP files are generated by the script.</figcaption>
+</figure>
 
-<p>The motor needs more current than a Pico pin can supply, so a transistor switches it on and off for the Pico. We tested the transistor on an LED first: the LED blinks once a second, driven only through the transistor.</p>
+<!-- ======================================================= -->
+<h2>4. Physics model (Python)</h2>
+<p><a href="code/ballbeam_sim.py">ballbeam_sim.py</a> simulates the ball in 1&nbsp;ms steps. A hollow ping-pong ball (moment of inertia ⅔mR²) rolling on two rails touches them 17.5&nbsp;mm below its center, so its acceleration along the beam is</p>
+<pre>a = g·sin(θ) / (1 + I / (m·ρ²)) = 0.535·g·sin(θ)</pre>
+<p>about half of what a frictionless sliding block would see. The model also includes rolling resistance, the servo's maximum speed (rated 0.1&nbsp;s per 60°), the end stops, and the sensor noise above.</p>
+<p><b>Test:</b> with the beam held at a fixed angle and no controller, the simulated ball should match the hand calculation x = x₀ − ½at². It does, to within 0.3&nbsp;mm over 1.2&nbsp;s:</p>
+<figure>
+  <img src="media/sim_physics_check.png" alt="Plot showing the simulated ball position curve lying on top of the hand-calculated parabola.">
+  <figcaption>Simulation (white line) on top of the hand calculation (orange band).</figcaption>
+</figure>
 
-<img src="media/transistor-step3-led.jpg" alt="The transistor test circuit, with the LED between the emitter and the negative rail." width="400">
+<!-- ======================================================= -->
+<h2>5. PID controller (Python / MicroPython)</h2>
+<p>Every 50&nbsp;ms the controller reads the distance, filters it, and computes the servo command:</p>
+<pre>err      = filtered_distance - SETPOINT
+integral = clamp(integral + err*DT, -50, 50)     # anti-windup
+deriv    = (err - prev_err) / DT
+servo    = LEVEL + clamp(KP*err + KI*integral + KD*deriv, -MAX_TILT, MAX_TILT)</pre>
+<p>The simulation runs this exact loop, line for line from <a href="code/ball_beam_pico.py">ball_beam_pico.py</a>, so gains found in simulation carry over to the Pico. <b>Test:</b> step the target from 12&nbsp;cm to 25&nbsp;cm with three controller types:</p>
+<figure>
+  <img src="media/sim_pid_compare.png" alt="Plot of three step responses: P only oscillates between 13 and 35 cm without settling; PD and PID both settle near 25 cm within about 3 seconds.">
+  <figcaption>P only (gray) never settles; the ball swings back and forth because nothing damps it. Adding the derivative term (PD, white; PID, orange) damps it out within a few seconds.</figcaption>
+</figure>
+<table>
+  <tr><th>Controller</th><th>Overshoot</th><th>Settling (±1&nbsp;cm)</th></tr>
+  <tr><td>P only (Kp 2.5)</td><td>73%</td><td>never</td></tr>
+  <tr><td>PD (Kp 2.5, Kd 1.0)</td><td>32%</td><td>3.5&nbsp;s</td></tr>
+  <tr><td>PID (Kp 2.5, Ki 0.2, Kd 1.2)</td><td>28%</td><td>2.5&nbsp;s</td></tr>
+</table>
 
+<!-- ======================================================= -->
+<h2>6. Gain optimizer (Python, SciPy)</h2>
+<p>Instead of tuning by trial and error, we used the optimization methods from class: a cost function scores a simulated step response, and SciPy's Nelder-Mead searches for the gains that minimize it. The cost is the time-weighted absolute error (ITAE), which punishes errors that last, plus a small penalty on servo chatter so the optimizer can't win by twitching the servo.</p>
+<figure>
+  <img src="media/sim_optimization.png" alt="Left: optimizer cost dropping from 19.2 to about 12.1. Right: step responses where the optimized gains overshoot much less than the starter gains.">
+  <figcaption>Left: cost falls 37% from the starter gains. Right: on a new noise seed it hadn't seen, the optimized controller (orange) overshoots far less.</figcaption>
+</figure>
+<table>
+  <tr><th>Gains (Kp / Ki / Kd)</th><th>Overshoot</th><th>Settling (±1&nbsp;cm)</th></tr>
+  <tr><td>Starter: 2.5 / 0 / 1.0</td><td>31%</td><td>3.5&nbsp;s</td></tr>
+  <tr><td>Optimized: 2.78 / 0 / 1.59</td><td>9%</td><td>1.8&nbsp;s</td></tr>
+</table>
+<p>The optimizer chose Ki&nbsp;=&nbsp;0: in this model there's no steady force pushing the ball off target, so the integral term only adds overshoot. On the real rig, a slightly unlevel beam would create one, and a small Ki may be needed.</p>
+
+</main>
 </body>
 </html>
